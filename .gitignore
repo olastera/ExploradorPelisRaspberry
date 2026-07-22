@@ -1,0 +1,13 @@
+*
+!*/
+!.gitignore
+!AGENTS.md
+!.htaccess
+!index.php
+!index_usuaris.php
+!security.php
+!serve.php
+!imdb_search.php
+!juegos/**
+!splaitmontserrat/**
+!docs/**
