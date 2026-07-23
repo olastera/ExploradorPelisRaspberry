@@ -16,6 +16,9 @@ PHP file explorer for a movie/TV show library at `pi.iespai.com/peliculas/`. Ser
 - `security.php` — Auth module (reads users from `.users.json`, session-based, CSRF protection, 2h timeout)
 - `serve.php` — Authenticated file proxy (all video/file access goes through here)
 - `imdb_search.php` — IMDb poster/plot proxy (IMDb suggestion API + OMDb + MyMemory translation)
+- `convert.php` — Video conversion API (admin only). Actions: `start` (POST, CSRF), `status` (GET), `list` (GET), `cancel` (POST), `delete` (POST), `gentoken` (GET). Queue-based — max 2 concurrent, rest go `pending`.
+- `conversiones.php` — Status page for video conversions with progress bars, queue positions, cancel buttons. Auto-refresh every 3s while conversions active.
+- `.conversions/` — Directory storing conversion state (`{id}.json`) and ffmpeg stderr logs (`{id}.log`). Gitignored.
 - `.imdb_cache/` — File-based JSON cache for IMDb results (30-day TTL)
 - `.users.json` — User storage (auto-created with hashed passwords on first run)
 - `.htaccess` — Blocks direct file access (only PHP scripts allowed)

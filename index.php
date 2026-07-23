@@ -599,6 +599,9 @@ if ($requestPath !== '') {
                         <a href="index_usuaris.php<?php echo $requestPath ? '?path=' . urlencode($requestPath) : ''; ?>" class="btn btn-success btn-sm ms-2">
                             <i class="bi bi-grid"></i> Vista Usuaris
                         </a>
+                        <a href="conversiones.php" class="btn btn-info btn-sm ms-2">
+                            <i class="bi bi-arrow-repeat"></i> Conversiones
+                        </a>
                     <?php endif; ?>
 
                     <div class="d-inline-block ms-3">
@@ -750,6 +753,7 @@ if ($requestPath !== '') {
                                 $fileUrl = 'serve.php?file=' . urlencode($relativePath) . '&token=' . tokenGenerate($relativePath);
                                 $fsize = filesize($filePath);
                                 $mtime = filemtime($filePath);
+                                $isWebFile = (substr(pathinfo($file, PATHINFO_FILENAME), -4) === '_web');
                                 ?>
                                 <tr data-name="<?php echo htmlspecialchars(strtolower($file)); ?>" data-size="<?php echo $fsize; ?>" data-time="<?php echo $mtime; ?>">
                                     <?php if ($showAdminUI): ?>
@@ -794,6 +798,14 @@ if ($requestPath !== '') {
                                                 onclick='confirmDelete(<?php echo htmlspecialchars(json_encode($file), ENT_QUOTES); ?>, "file")'>
                                                 <i class="bi bi-trash"></i>
                                             </button>
+                                            <?php if (!$isWebFile): ?>
+                                                <button class="btn btn-sm btn-outline-warning action-btn me-1 convert-btn"
+                                                    data-file="<?php echo htmlspecialchars($relativePath); ?>"
+                                                    data-file-name="<?php echo htmlspecialchars($file); ?>"
+                                                    title="Convertir a MP4 web" style="display:none;">
+                                                    <i class="bi bi-arrow-repeat"></i>
+                                                </button>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </td>
                                 </tr>
@@ -1588,6 +1600,163 @@ if ($requestPath !== '') {
             document.getElementById('userSubmitText').textContent = 'Crear';
             document.getElementById('userCancelEdit').style.display = 'none';
         }
+
+        // -------- CONVERSIÓN DE VÍDEO --------
+        (function() {
+            var convertBtns = document.querySelectorAll('.convert-btn');
+            if (convertBtns.length === 0) return;
+
+            var token = document.querySelector('input[name="csrf_token"]');
+            var csrfToken = token ? token.value : '';
+
+            var pollers = {};
+
+            function getFileBaseName(file) {
+                var dot = file.lastIndexOf('.');
+                return dot > 0 ? file.substring(0, dot) : file;
+            }
+
+            function getExt(file) {
+                var dot = file.lastIndexOf('.');
+                return dot > 0 ? file.substring(dot) : '';
+            }
+
+            fetch('convert.php?action=list')
+                .then(function(r) { return r.json(); })
+                .then(function(conversions) {
+                    convertBtns.forEach(function(btn) {
+                        var file = btn.getAttribute('data-file');
+                        var fileName = btn.getAttribute('data-file-name');
+                        var baseName = getFileBaseName(fileName);
+                        var webFileName = baseName + '_web.mp4';
+                        var fileDir = file.substring(0, file.length - fileName.length);
+                        var webRelative = fileDir + webFileName;
+
+                        var conv = conversions.find(function(c) {
+                            return c.inputRelative === file;
+                        });
+
+                        if (conv && conv.status === 'running') {
+                            setConverting(btn);
+                            pollConversion(conv.id, btn, file);
+                        } else if (conv && conv.status === 'pending') {
+                            setPending(btn);
+                        } else if (conv && conv.status === 'completed') {
+                            setCompleted(btn, webRelative);
+                        } else if (conv && conv.status === 'failed') {
+                            setFailed(btn, conv.error, file);
+                        } else {
+                            setReady(btn, file);
+                        }
+                    });
+                })
+                .catch(function() {
+                    convertBtns.forEach(function(btn) {
+                        setReady(btn, btn.getAttribute('data-file'));
+                    });
+                });
+
+            function setReady(btn, file) {
+                btn.innerHTML = '<i class="bi bi-arrow-repeat"></i>';
+                btn.className = 'btn btn-sm btn-outline-warning action-btn me-1 convert-btn';
+                btn.title = 'Convertir a MP4';
+                btn.onclick = function() { startConversion(file, btn); };
+                btn.style.display = '';
+            }
+
+            function setConverting(btn) {
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+                btn.className = 'btn btn-sm btn-outline-primary action-btn me-1 convert-btn';
+                btn.title = 'Convirtiendo...';
+                btn.onclick = function() { window.location.href = 'conversiones.php'; };
+                btn.style.display = '';
+            }
+
+            function setPending(btn) {
+                btn.innerHTML = '<i class="bi bi-clock"></i>';
+                btn.className = 'btn btn-sm btn-outline-secondary action-btn me-1 convert-btn';
+                btn.title = 'En cola...';
+                btn.onclick = function() { window.location.href = 'conversiones.php'; };
+                btn.style.display = '';
+            }
+
+            function setCompleted(btn, webRelative) {
+                btn.innerHTML = '<i class="bi bi-play-circle-fill"></i>';
+                btn.className = 'btn btn-sm btn-outline-success action-btn me-1 convert-btn';
+                btn.title = 'Reproducir MP4 Web';
+                btn.onclick = function() {
+                    fetch('convert.php?action=gentoken&file=' + encodeURIComponent(webRelative))
+                        .then(function(r) { return r.json(); })
+                        .then(function(d) {
+                            if (d.token) {
+                                var url = 'serve.php?file=' + encodeURIComponent(webRelative) + '&token=' + d.token;
+                                playVideo(url, btn.getAttribute('data-file-name').replace(/\.[^.]+$/, '') + '_web.mp4');
+                            }
+                        });
+                };
+                btn.style.display = '';
+            }
+
+            function setFailed(btn, error, file) {
+                btn.innerHTML = '<i class="bi bi-exclamation-triangle"></i>';
+                btn.className = 'btn btn-sm btn-outline-danger action-btn me-1 convert-btn';
+                btn.title = 'Error: ' + (error || 'Desconocido') + ' (clic para reintentar)';
+                btn.onclick = function() { startConversion(file, btn); };
+                btn.style.display = '';
+            }
+
+            function startConversion(file, btn) {
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+                btn.title = 'Iniciando...';
+                btn.onclick = null;
+
+                var form = new FormData();
+                form.append('csrf_token', csrfToken);
+                form.append('file', file);
+
+                fetch('convert.php?action=start', { method: 'POST', body: form })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.error) {
+                            alert(data.error);
+                            setFailed(btn, data.error, file);
+                            return;
+                        }
+                        if (data.status === 'running') {
+                            setConverting(btn);
+                            pollConversion(data.id, btn, file);
+                        } else {
+                            setPending(btn);
+                        }
+                    })
+                    .catch(function(err) {
+                        alert('Error al iniciar la conversi\u00f3n: ' + err.message);
+                        setReady(btn, file);
+                    });
+            }
+
+            function pollConversion(id, btn, file) {
+                if (pollers[id]) return;
+                pollers[id] = setInterval(function() {
+                    fetch('convert.php?action=status&id=' + id)
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            if (data.status === 'completed') {
+                                clearInterval(pollers[id]);
+                                delete pollers[id];
+                                var baseName = getFileBaseName(file);
+                                var fileDir = file.substring(0, file.length - btn.getAttribute('data-file-name').length);
+                                var webRelative = fileDir + baseName + '_web.mp4';
+                                setCompleted(btn, webRelative);
+                            } else if (data.status === 'failed') {
+                                clearInterval(pollers[id]);
+                                delete pollers[id];
+                                setFailed(btn, data.error, file);
+                            }
+                        });
+                }, 3000);
+            }
+        })();
     </script>
 </body>
 
