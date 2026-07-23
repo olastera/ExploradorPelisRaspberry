@@ -38,13 +38,6 @@ DocumentRoot /ruta/a/ExploradorPelisRaspberry
 
 En el primer acceso, se crea `.users.json` con los usuarios por defecto.
 
-## Usuarios por defecto
-
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| `PiOscar` | `X89klt_2026` | Administrador |
-| `Familia!` | `movi556` | Visualizador |
-
 ## Uso
 
 1. Accede vía web al servidor Apache

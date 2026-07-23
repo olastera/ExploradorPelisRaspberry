@@ -1,7 +1,7 @@
 *
 !*/
 !.gitignore
-!AGENTS.md
+
 !.htaccess
 !index.php
 !index_usuaris.php
@@ -14,3 +14,4 @@
 !conversiones.php
 !README.md
 !docs/**
+AGENTS.md
