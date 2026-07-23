@@ -8,10 +8,8 @@
 !security.php
 !serve.php
 !imdb_search.php
-!juegos/**
-!splaitmontserrat/**
+
 !convert.php
 !conversiones.php
 !README.md
 !docs/**
-AGENTS.md
